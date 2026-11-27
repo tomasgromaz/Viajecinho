@@ -66,6 +66,13 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;backgroun
 .brand h1{font-size:33px;font-weight:900;line-height:1;color:var(--blue)}
 .brand .trip{font-size:13px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.row2{display:flex;gap:6px}
+.btn.icon{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.btn.icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.icon[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.icon .sl{display:none}
+.btn.icon[aria-pressed="false"] .sl{display:inline}
+input[type=range]{accent-color:var(--accent);min-height:0;padding:0;border:0;background:transparent;width:auto}
 .sync{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
 .sync.live i{background:var(--good)}
@@ -203,7 +210,7 @@ dialog::backdrop{background:rgba(6,14,20,.55)}
 <header class="top">
   <div class="top-row">
     <div class="brand"><svg class='logo' viewBox='0 0 100 100' aria-hidden='true'><rect width='100' height='100' rx='22' fill='#009C3B'/><path d='M50 15 L92 50 L50 85 L8 50Z' fill='#FFDF00'/><circle cx='50' cy='50' r='19' fill='#002776'/><circle cx='50' cy='40' r='2.8' fill='#fff'/><rect x='36' y='42.5' width='28' height='2' rx='1' fill='#fff'/><path d='M46.5 43 L53.5 43 L56.5 62 L43.5 62Z' fill='#fff'/></svg><div class="nm"><h1>Viajecinho</h1><div class="trip" id="tripLine"></div></div></div>
-    <div class="top-actions"><button class="btn sm" id="btnSet" type="button">Ajustes</button><span class="sync" id="sync" data-act="syncnow" role="button" title="Tocá para actualizar"><i></i><span>Solo este celular</span></span></div>
+    <div class="top-actions"><div class="row2"><button class="btn sm icon" id="btnMus" type="button" data-act="music" aria-pressed="false" aria-label="Música de fondo" title="Música de fondo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="sl" d="M3 3l18 18"/></svg></button><button class="btn sm" id="btnSet" type="button">Ajustes</button></div><span class="sync" id="sync" data-act="syncnow" role="button" title="Tocá para actualizar"><i></i><span>Solo este celular</span></span></div>
   </div>
   <svg class="wave" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="wv" width="40" height="20" patternUnits="userSpaceOnUse"><path class="w1" d="M0 5 Q10 -1 20 5 T40 5"/><path class="w2" d="M0 14 Q10 8 20 14 T40 14"/></pattern></defs><rect width="400" height="20" fill="url(#wv)" style="stroke:none"/></svg>
 </header>
@@ -468,7 +475,20 @@ function copyText(txt, okMsg) {
 }
 const rate = c => (c === "ARS" ? 1 : (+D().meta.rates[c] || 1));
 const conv = (a, c) => a * rate(c) / rate(D().meta.base);
-const expV = e => (+e.ars > 0 && e.cur !== "ARS") ? +e.ars / rate(D().meta.base) : conv(+e.amt || 0, e.cur);
+/* Cada gasto en moneda extranjera guarda la cotización de cuando se cargó (fx). Si además se cargaron los pesos exactos (ars), manda ese dato. */
+const expV = e => (+e.ars > 0 && e.cur !== "ARS") ? +e.ars / rate(D().meta.base)
+  : (+e.fx > 0 && e.cur !== "ARS") ? (+e.amt || 0) * +e.fx / rate(D().meta.base)
+  : conv(+e.amt || 0, e.cur);
+const effRate = e => e.cur === "ARS" ? 0 : (+e.ars > 0 && +e.amt > 0 ? e.ars / e.amt : (+e.fx > 0 ? +e.fx : 0));
+const fxFor = (old, cur) => cur === "ARS" ? 0 : (old && old.cur === cur && +old.fx > 0 ? +old.fx : (D().meta.ratesSet ? rate(cur) : 0));
+/* Al cambiar la cotización general, los gastos que todavía no tenían la suya la congelan con la cotización anterior */
+function freezeFx() {
+  const m = S.meta;
+  if (!m.ready || !m.ratesSet) return 0;
+  const todo = S.expenses.filter(x => x.cur !== "ARS" && !(+x.fx > 0) && !(+x.ars > 0));
+  todo.forEach(x => put("expenses", Object.assign({}, x, { fx: +m.rates[x.cur] || 1 })));
+  return todo.length;
+}
 function money(v, c) {
   try { return new Intl.NumberFormat("es-AR", { style: "currency", currency: c, maximumFractionDigits: c === "ARS" ? 0 : 2 }).format(v); }
   catch (e) { return SYM[c] + " " + Math.round(v); }
@@ -535,7 +555,7 @@ function vGastos() {
     const who = sp.length === ms.length ? "entre todos" : "entre " + sp.map(i => esc(mname(i))).join(", ");
     h += '<button class="exp" data-act="editexp" data-id="' + esc(e.id) + '" type="button"><div><div class="d">' + esc(e.desc) + '</div>' +
       '<div class="small muted"><span class="tag">' + esc(e.cat || "Otros") + "</span>Pagó " + esc(mname(e.payer)) + " · " + who + '</div></div>' +
-      '<div class="amt num">' + money(+e.amt || 0, e.cur) + (e.cur !== base ? '<div class="small muted" style="font-weight:500">' + money(expV(e), base) + (+e.ars > 0 && e.cur !== "ARS" ? " · $ " + (e.ars / e.amt).toFixed(1).replace(".", ",") + " por " + SYM[e.cur] : "") + "</div>" : "") + "</div></button>";
+      '<div class="amt num">' + money(+e.amt || 0, e.cur) + (e.cur !== base ? '<div class="small muted" style="font-weight:500">' + money(expV(e), base) + (effRate(e) ? " · $ " + effRate(e).toFixed(1).replace(".", ",") + " por " + SYM[e.cur] : "") + "</div>" : "") + "</div></button>";
   });
   return h + "</section>";
 }
@@ -556,7 +576,7 @@ function expForm(id) {
     '<label class="f" for="fd">Qué fue</label><input type="text" id="fd" value="' + esc(v.desc) + '" placeholder="Ej: Almuerzo en la playa" autocomplete="off">' +
     '<div class="row" style="align-items:flex-end"><div class="grow"><label class="f" for="fa">Monto</label><input type="number" id="fa" inputmode="decimal" step="any" min="0" value="' + esc(v.amt) + '"></div>' +
     '<div style="width:130px"><label class="f" for="fc">Moneda</label><select id="fc">' + CURS.map(c => '<option value="' + c + '"' + (c === v.cur ? " selected" : "") + ">" + SYM[c] + " " + { BRL: "reales", ARS: "pesos", USD: "dólares" }[c] + "</option>").join("") + "</select></div></div>" +
-    '<label class="f" for="fr">Pesos que te descontó la billetera (opcional)</label><input type="number" id="fr" inputmode="decimal" step="any" min="0" value="' + esc(v.ars || "") + '" placeholder="Ej: lo que te debitó Mercado Pago"><p class="small muted" style="margin:4px 0 0">Si pagaste con Pix o tarjeta, cargá cuántos pesos te debitaron. La app usa esa cotización real para este gasto.</p>' + '<label class="f" for="fp">Pagó</label><select id="fp">' + ms.map(m => '<option value="' + esc(m.id) + '"' + (m.id === v.payer ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") + "</select>" +
+    '<label class="f" for="fr">Pesos que te descontó la billetera (opcional)</label><input type="number" id="fr" inputmode="decimal" step="any" min="0" value="' + esc(v.ars || "") + '" placeholder="Ej: lo que te debitó Mercado Pago"><p class="small muted" style="margin:4px 0 0">Si pagaste con Pix o tarjeta, cargá cuántos pesos te debitaron y la app usa esa cotización real. Si lo dejás vacío, el gasto queda con la cotización de Ajustes del día que lo cargás.</p>' + '<label class="f" for="fp">Pagó</label><select id="fp">' + ms.map(m => '<option value="' + esc(m.id) + '"' + (m.id === v.payer ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") + "</select>" +
     '<label class="f">Se reparte entre</label><div class="checks">' + ms.map(m => '<label><input type="checkbox" name="sp" value="' + esc(m.id) + '"' + ((v.split || []).includes(m.id) ? " checked" : "") + "> " + esc(m.name) + "</label>").join("") + "</div>" +
     '<div class="pair"><div><label class="f" for="fdt">Fecha</label><input type="date" id="fdt" value="' + esc(v.date) + '"></div>' +
     '<div><label class="f" for="fk">Categoría</label><select id="fk">' + CATS.map(c => "<option" + (c === v.cat ? " selected" : "") + ">" + c + "</option>").join("") + "</select></div></div>" +
@@ -569,7 +589,8 @@ function expForm(id) {
         if (!desc) return toast("Escribí qué fue el gasto");
         if (!(amt > 0)) return toast("Cargá un monto mayor a cero");
         if (!sp.length) return toast("Elegí entre quiénes se reparte");
-        put("expenses", { id: e ? e.id : uid(), desc, amt, cur: $("#fc", d2).value, payer: $("#fp", d2).value, split: sp, date: $("#fdt", d2).value, cat: $("#fk", d2).value, ...(parseFloat($("#fr", d2).value) > 0 ? { ars: parseFloat($("#fr", d2).value) } : {}) });
+        const cur = $("#fc", d2).value, fx = fxFor(e, cur);
+        put("expenses", { id: e ? e.id : uid(), desc, amt, cur, payer: $("#fp", d2).value, split: sp, date: $("#fdt", d2).value, cat: $("#fk", d2).value, ...(fx ? { fx } : {}), ...(parseFloat($("#fr", d2).value) > 0 ? { ars: parseFloat($("#fr", d2).value) } : {}) });
         closeDlg();
       });
       if (!e) $("#fd", d2).focus();
@@ -780,6 +801,8 @@ function say(txt) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(txt); u.lang = "pt-BR"; u.rate = 0.85;
     const v = speechSynthesis.getVoices().find(x => /^pt[-_]BR/i.test(x.lang)); if (v) u.voice = v;
+    u.onend = u.onerror = () => musicDuck(false);
+    musicDuck(true);
     speechSynthesis.speak(u);
   } catch (e) { toast("No se pudo reproducir el audio"); }
 }
@@ -820,8 +843,8 @@ function openSetup(fromExample) {
     '<label class="f" for="sb">Mostrar los saldos en</label><select id="sb">' + CURS.map(c => '<option value="' + c + '"' + (c === m.base ? " selected" : "") + ">" + SYM[c] + " " + { BRL: "reales", ARS: "pesos", USD: "dólares" }[c] + "</option>").join("") + "</select>" +
     '<label class="f">Cotización (cuántos pesos vale cada uno)</label><div class="row"><div class="grow"><label class="small muted" for="sr1">1 R$ =</label><input type="number" id="sr1" inputmode="decimal" step="any" min="0" value="' + esc(m.rates.BRL) + '"></div>' +
     '<div class="grow"><label class="small muted" for="sr2">1 US$ =</label><input type="number" id="sr2" inputmode="decimal" step="any" min="0" value="' + esc(m.rates.USD) + '"></div></div>' +
-    '<p class="small muted" style="margin:6px 0 0">' + (m.ratesSet ? "" : "Los valores que ves son de ejemplo. ") + "Esta es la cotización general. En cada gasto pagado con Pix o tarjeta podés cargar los pesos que te debitaron y esa cuenta usa el valor exacto.</p>" +
-    syncSection() + (!db && ready ? '<div class="eyebrow" style="margin:18px 0 6px">Respaldo</div><div class="row"><button class="btn sm" type="button" data-act="copybk">Copiar respaldo</button></div><textarea id="bk" placeholder="Para restaurar, pegá acá un respaldo" style="margin-top:8px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-act="restore">Restaurar respaldo</button></div>' : "") +
+    '<p class="small muted" style="margin:6px 0 0">' + (m.ratesSet ? "" : "Los valores que ves son de ejemplo. ") + "Esta es la cotización general y vale para los gastos que cargues desde ahora: los ya cargados conservan la suya, así que cambiarla acá no recalcula las deudas. En cada gasto pagado con Pix o tarjeta podés cargar los pesos que te debitaron y esa cuenta usa el valor exacto.</p>" +
+    musicSection() + syncSection() + (!db && ready ? '<div class="eyebrow" style="margin:18px 0 6px">Respaldo</div><div class="row"><button class="btn sm" type="button" data-act="copybk">Copiar respaldo</button></div><textarea id="bk" placeholder="Para restaurar, pegá acá un respaldo" style="margin-top:8px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" type="button" data-act="restore">Restaurar respaldo</button></div>' : "") +
     '<div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div></form>',
     d2 => {
       paintMembers();
@@ -833,6 +856,7 @@ function openSetup(fromExample) {
         if (!(r1 > 0) || !(r2 > 0)) return toast("Las cotizaciones tienen que ser mayores a cero");
         const s = $("#ss", d2).value, e2 = $("#se", d2).value;
         if (s && e2 && e2 < s) return toast("La vuelta no puede ser antes de la salida");
+        if (S.meta.rates && (+S.meta.rates.BRL !== r1 || +S.meta.rates.USD !== r2)) freezeFx();
         setMeta({ ready: true, dest: $("#sd", d2).value.trim(), start: s, end: e2, base: $("#sb", d2).value, rates: { BRL: r1, USD: r2 }, ratesSet: true, members: mem });
         closeDlg(); toast("Viaje guardado");
       });
@@ -906,6 +930,7 @@ const ACT = {
   syncnow: () => { if (!SYNC.code) return; if (!db) return toast("Todavía conectando…"); if (syncState !== "live") { clearTimeout(retryT); retryT = null; attachDb(db, true); } kick(); toast("Actualizando…"); },
   nojoin: () => { try { localStorage.setItem("viajecinho-nojoin", "1"); } catch (e) {} closeDlg(); },
   reload: () => location.reload(),
+  music: () => toggleMusic(),
   synccopy: () => copyText(syncLink(), "Enlace copiado"),
   syncoff: () => { try { localStorage.removeItem(LSY); localStorage.removeItem(LSC); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} location.reload(); },
   copybk: () => copyText(JSON.stringify(S), "Respaldo copiado"),
@@ -921,7 +946,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-act]
 document.addEventListener("change", e => { const t = e.target; if (t.dataset && t.dataset.chg === "gplayer") G.player = t.value; });
 document.addEventListener("input", e => {
   const t = e.target;
-  if (t.id === "pq") { PQ = t.value; $("#plist").innerHTML = phraseList(); }
+  if (t.id === "mvol") { MUS.vol = Math.max(0, Math.min(1, (+t.value || 0) / 100)); setMusVol(false); saveMus(); }
+  else if (t.id === "pq") { PQ = t.value; $("#plist").innerHTML = phraseList(); }
   else if (t.dataset && t.dataset.mid) { const x = SETUP.mem.find(y => y.id === t.dataset.mid); if (x) x.name = t.value; }
 });
 document.addEventListener("submit", e => { if (e.target.id === "rf") { e.preventDefault(); roscoAnswer($("#ra").value); } });
@@ -1019,6 +1045,135 @@ function syncSection() {
   return h + '<p class="small muted" style="margin:0 0 8px">Creá un grupo y mandá el enlace a los demás, o pegá acá el enlace o el código de tu grupo. Si abriste la app desde el ícono de inicio del iPhone, hacelo una vez acá: esa app guarda sus datos aparte de Safari.</p><div class="row"><button class="btn sm" type="button" data-act="syncnew">Crear grupo</button></div><div class="mrow"><input type="text" id="sj" placeholder="Enlace o código del grupo" autocomplete="off" autocapitalize="off" aria-label="Enlace o código del grupo"><button class="btn sm" type="button" data-act="syncjoin">Unirme</button></div>';
 }
 
+/* ---------- música de fondo ---------- */
+/* Una bossa nova hecha con Web Audio (sin archivos ni derechos). Si hay un musica.mp3 junto a index.html, suena ese en loop. */
+const LSM = "viajecinho-music";
+const MUS = { on: false, live: false, vol: 0.5, ctx: null, bus: null, master: null, timer: null, step: 0, nextT: 0, noise: null, file: false, el: null, ducked: false };
+try { const m = JSON.parse(localStorage.getItem(LSM) || "null"); if (m) { MUS.on = !!m.on; if (m.vol >= 0 && m.vol <= 1) MUS.vol = +m.vol; } } catch (e) {}
+const saveMus = () => { try { localStorage.setItem(LSM, JSON.stringify({ on: MUS.on, vol: MUS.vol })); } catch (e) {} };
+const BPM = 104, STEP = 60 / BPM / 2;
+/* 8 compases: [bajo, acorde]  Am9 · Dm9 · G13 · Cmaj9 · Fmaj9 · Bm7b5 · E7b9 · E7b9 */
+const PROG = [[45, [60, 64, 67, 71]], [50, [53, 57, 60, 64]], [43, [53, 59, 64, 69]], [48, [55, 59, 62, 64]], [41, [57, 60, 64, 67]], [47, [57, 62, 65, 71]], [40, [56, 62, 65, 68]], [40, [56, 62, 65, 68]]];
+const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+function musicBuild(c) {
+  MUS.ctx = c;
+  const master = c.createGain(); master.gain.value = 0;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+  const bus = c.createGain();
+  const dly = c.createDelay(1); dly.delayTime.value = STEP * 3;
+  const fb = c.createGain(); fb.gain.value = 0.28;
+  const wet = c.createGain(); wet.gain.value = 0.2;
+  const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
+  bus.connect(master); bus.connect(dly); dly.connect(lp); lp.connect(fb); fb.connect(dly); lp.connect(wet); wet.connect(master);
+  master.connect(comp); comp.connect(c.destination);
+  MUS.bus = bus; MUS.master = master;
+  const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  MUS.noise = nb;
+  setMusVol(true);
+}
+function setMusVol(fast) {
+  if (!MUS.master) return;
+  MUS.master.gain.setTargetAtTime(MUS.vol * MUS.vol * 0.9 * (MUS.ducked ? 0.25 : 1), MUS.ctx.currentTime, fast ? 0.01 : 0.12);
+}
+function pluck(freq, t, vel, dur) {
+  const c = MUS.ctx, g = c.createGain(), f = c.createBiquadFilter();
+  f.type = "lowpass"; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(700, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  [["triangle", 1, 1], ["sine", 2, 0.25]].forEach(([ty, m, a]) => {
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = ty; o.frequency.value = freq * m; og.gain.value = a;
+    o.connect(og); og.connect(f); o.start(t); o.stop(t + dur + 0.05);
+  });
+  f.connect(g); g.connect(MUS.bus);
+}
+function bassNote(n, t, vel) {
+  const c = MUS.ctx, g = c.createGain(), o = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain();
+  o.type = "sine"; o.frequency.value = mtof(n); o2.type = "triangle"; o2.frequency.value = mtof(n); g2.gain.value = 0.3;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(MUS.bus);
+  o.start(t); o.stop(t + 0.55); o2.start(t); o2.stop(t + 0.55);
+}
+function noiseShot(t, type, freq, q, dur, vel) {
+  const c = MUS.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = MUS.noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(MUS.bus); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+}
+function musicStep(i, t) {
+  const bar = (i >> 3) % 8, st = i & 7, pr = PROG[bar];
+  if (st === 0) bassNote(pr[0], t, 0.5);
+  if (st === 4) bassNote(pr[0] + 7, t, 0.38);
+  const hit = { 0: 1, 3: 0.8, 4: 0.65, 7: 0.75 }[st];
+  if (hit) pr[1].forEach((n, k) => pluck(mtof(n), t + k * 0.012, 0.07 * hit, st === 0 ? 1.1 : 0.55));
+  if ([0, 3, 6, 10, 13].indexOf((bar & 1) * 8 + st) >= 0) noiseShot(t, "bandpass", 2400, 5, 0.05, 0.2);
+  noiseShot(t, "highpass", 6500, 0.7, 0.05, st & 1 ? 0.05 : 0.09);
+}
+function musicTick() {
+  const c = MUS.ctx; if (!c) return;
+  while (MUS.nextT < c.currentTime + 0.3) { musicStep(MUS.step, MUS.nextT); MUS.nextT += STEP; MUS.step = (MUS.step + 1) % 64; }
+}
+function musicRun() {
+  MUS.nextT = MUS.ctx.currentTime + 0.08; MUS.step = 0;
+  clearInterval(MUS.timer); MUS.timer = setInterval(musicTick, 60); musicTick();
+}
+function musicStart() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { toast("Este navegador no reproduce música"); return false; }
+  try {
+    if (!MUS.ctx) musicBuild(new AC());
+    MUS.ctx.resume();
+    if (MUS.file) {
+      if (!MUS.el) {
+        MUS.el = new Audio("musica.mp3"); MUS.el.loop = true; MUS.el.preload = "auto";
+        try { MUS.ctx.createMediaElementSource(MUS.el).connect(MUS.bus); } catch (e) {}
+      }
+      MUS.el.play().catch(() => { MUS.file = false; musicRun(); });
+    } else musicRun();
+    MUS.live = true;
+    return true;
+  } catch (e) { toast("No se pudo reproducir la música"); return false; }
+}
+function musicStop() {
+  clearInterval(MUS.timer); MUS.timer = null;
+  if (MUS.el) MUS.el.pause();
+  if (MUS.ctx && MUS.ctx.suspend) MUS.ctx.suspend();
+  MUS.live = false;
+}
+function paintMus() {
+  const b = $("#btnMus"); if (b) b.setAttribute("aria-pressed", MUS.on ? "true" : "false");
+  const m = $("#mbtn"); if (m) m.textContent = MUS.on ? "Apagar música" : "Prender música";
+}
+function toggleMusic() {
+  document.removeEventListener("click", autoMus, true);
+  if (MUS.on) { MUS.on = false; musicStop(); } else { MUS.on = true; if (!musicStart()) MUS.on = false; }
+  saveMus(); paintMus();
+}
+let duckT;
+function musicDuck(on) {
+  MUS.ducked = on; setMusVol(false); clearTimeout(duckT);
+  if (on) duckT = setTimeout(() => musicDuck(false), 12000);
+}
+/* Si quedó prendida, arranca con el primer toque (el celular no deja sonar sin que toques algo) */
+function autoMus(e) {
+  if (e.target.closest && e.target.closest('[data-act="music"],#mvol')) return;
+  document.removeEventListener("click", autoMus, true);
+  if (MUS.on && !MUS.live && !musicStart()) MUS.on = false;
+  paintMus();
+}
+document.addEventListener("visibilitychange", () => {
+  if (!MUS.on || !MUS.ctx) return;
+  if (document.hidden) musicStop(); else musicStart();
+});
+function musicSection() {
+  return '<div class="eyebrow" style="margin:18px 0 6px">Música de fondo</div><div class="row"><button class="btn sm" id="mbtn" type="button" data-act="music">' + (MUS.on ? "Apagar música" : "Prender música") + '</button><input type="range" id="mvol" min="0" max="100" value="' + Math.round(MUS.vol * 100) + '" aria-label="Volumen" style="flex:1;min-width:120px"></div>' +
+    '<p class="small muted" style="margin:6px 0 0">' + (MUS.file ? "Suena tu archivo musica.mp3 en loop." : "Suena una bossa nova de la app. Para usar tu propia canción, subí un archivo llamado musica.mp3 a GitHub, junto a index.html.") + ' Con el iPhone en modo silencio puede no sonar.</p>';
+}
+if (MUS.on) document.addEventListener("click", autoMus, true);
+setTimeout(() => {
+  try { fetch("musica.mp3", { method: "HEAD", cache: "no-cache" }).then(r => { MUS.file = r.ok && !/text\/html/i.test(r.headers.get("content-type") || ""); }).catch(() => {}); } catch (e) {}
+}, 2500);
+
 /* ---------- errores visibles ---------- */
 window.addEventListener("error", e => {
   const m = String((e && e.message) || "error");
@@ -1047,6 +1202,7 @@ if (bootCode) {
   } catch (e) {}
 }
 render();
+paintMus();
 if (bootCode) bootConnect(bootCode, warm, 0);
 else if (FIREBASE_CONFIG && navigator.standalone) {
   /* La app del ícono de inicio guarda sus datos aparte de Safari: pide el grupo una sola vez */
