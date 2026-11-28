@@ -122,6 +122,21 @@ main{padding-top:16px;display:flex;flex-direction:column;gap:16px}
 .banner b{font-family:var(--f-display)}
 .banner .btn{background:var(--sun-ink);color:var(--sun);border:0}
 .empty{text-align:center;padding:18px 8px;color:var(--muted)}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
+/* pix */
+.pxbest{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:14px 16px}
+.pxbest .pxn{font-family:var(--f-display);font-weight:900;font-size:32px;line-height:1.05;overflow-wrap:anywhere}
+.pxbest .pxv{font-family:var(--f-display);font-weight:900;font-size:32px;line-height:1;text-align:right;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.pxbest .pxv .small{font-family:var(--f-body,inherit);font-weight:500;opacity:.9}
+.pxrow{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+.pxrow:first-child{border-top:0}
+.pxrow .star{flex:none;width:40px;height:40px;border:0;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:0}
+.pxrow .star svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.pxrow .star[aria-pressed="true"] svg{fill:var(--sun);stroke:var(--sun-ink)}
+.pxrow .nm{flex:1;min-width:0;text-align:left;border:0;background:transparent;color:inherit;padding:0;font:inherit;display:flex;flex-direction:column;gap:1px;cursor:pointer}
+.pxrow .nm b{font-weight:600}
+.pxrow.best .nm b{color:var(--accent)}
+.pxrow .pr{flex:none;text-align:right;display:flex;flex-direction:column}
 
 /* gastos */
 .total{font-family:var(--f-display);font-weight:900;font-size:40px;line-height:1.05;letter-spacing:.01em}
@@ -183,7 +198,7 @@ main{padding-top:16px;display:flex;flex-direction:column;gap:16px}
 /* navegación */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);
   padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
-nav.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav.tabs .in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
 nav.tabs button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;color:var(--muted);font-size:12px;font-weight:600}
 nav.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs button[aria-current="page"]{color:var(--accent);background:var(--surface2);box-shadow:inset 0 -3px 0 var(--sun)}
@@ -370,7 +385,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 const LS = "viajecinho-v1";
 const blankMeta = () => ({ ready: false, dest: "Río de Janeiro", start: "2026-12-14", end: "2026-12-21", base: "ARS", rates: { BRL: 250, USD: 1400 }, ratesSet: false, members: [] });
-const blank = () => ({ meta: blankMeta(), expenses: [], items: [], scores: [], questions: [] });
+const blank = () => ({ meta: blankMeta(), expenses: [], items: [], scores: [], questions: [], pix: null });
 const EX = exampleState();
 let S = blank(), db = null, loading = false, tab = "gastos", syncState = "local";
 
@@ -403,6 +418,14 @@ function setMeta(m) {
   if (!db && SYNC.code) { PENDING.push(() => setMeta(m)); render(); return; }
   saveLocal();
   if (db) db.doc("meta/main").set(m).catch(errMsg);
+  render();
+}
+
+function setPix(p) {
+  S.pix = p;
+  if (!db && SYNC.code) { PENDING.push(() => setPix(p)); render(); return; }
+  saveLocal();
+  if (db) db.doc("meta/pix").set(p).catch(errMsg);
   render();
 }
 
@@ -440,6 +463,7 @@ function attachDb(handle, keep) {
     if (name === "meta") S.meta = data; else S[name] = data;
     remoteRender(name);
   };
+  UNSUB.push(db.doc("meta/pix").onSnapshot(s => take("pix", s.exists ? s.data() : null, s), bad));
   UNSUB.push(db.doc("meta/main").onSnapshot(s => take("meta", s.exists ? Object.assign(blankMeta(), s.data()) : blankMeta(), s), bad));
   ["expenses", "items", "scores", "questions"].forEach(c => UNSUB.push(db.collection(c).onSnapshot(s => take(c, s.docs.map(d => d.data()), s), bad)));
   PENDING.splice(0).forEach(f => f());
@@ -448,6 +472,7 @@ function remoteRender(c) {
   saveCache();
   if (tab === "juego" && (G.rosco || G.trivia)) return;
   if (tab === "frases") return;
+  if (tab === "pix" && document.activeElement && document.activeElement.id === "pxa") return;
   render();
 }
 function paintSync() {
@@ -863,11 +888,238 @@ function openSetup(fromExample) {
     });
 }
 
+/* ---------- pix: qué billetera conviene ---------- */
+/* Fotos de ComparaPIX (28/11/2026 00:05) y de Dolarito (27/11/2026 11:35). No hay API abierta: se actualiza pegando el texto de cualquiera de las dos páginas y se comparte con el grupo. */
+const T_C = "2026-11-28T00:05:00-03:00", T_D = "2026-11-27T11:35:00-03:00";
+const PIX0 = {
+  at: T_C, card: 391.3,
+  rates: { "Banco Credicoop": 306.05, "Peanut": 306.56, "Wallbit": 307.35, "Takenos": 309.93, "Mercado Pago": 313.47, "P2P.me": 314.92, "ARQ": 317.48, "Cocos": 317.53, "SatoshiTango": 319.56, "Vesseo": 321.08, "Ripio": 321.1, "Global66": 321.34, "AstroPay": 321.66, "Wayni Móvil": 322.43, "Personal Pay": 323.52, "Fiwind": 324.7, "Prex": 324.95, "Caipi": 326.45, "Belo": 327.6, "Lemon": 329.08, "Decrypto": 335.2 },
+  ts: { "Peanut": T_D, "Wallbit": T_D, "Takenos": T_D }
+};
+const PXNOTES = { "Banco Credicoop": "Requiere cuenta en dólares vinculada" };
+const pxNote = n => PXNOTES[n] || (/^banco\b/i.test(n) ? "Banco: puede pedir cuenta en dólares" : "");
+const PXALIAS = { darq: "ARQ", satoshitango: "SatoshiTango", astropay: "AstroPay", p2pme: "P2P.me", yodlpay: "Yodl Pay", uala: "Ualá", wayni: "Wayni Móvil", waynimovil: "Wayni Móvil", waynimobile: "Wayni Móvil", credicoop: "Banco Credicoop", bancocredicoop: "Banco Credicoop" };
+let PXA = 100, PXONLY = false, PXMINE = [];
+try { PXMINE = JSON.parse(localStorage.getItem("viajecinho-wallets") || "[]") || []; } catch (e) {}
+const savePxMine = () => { try { localStorage.setItem("viajecinho-wallets", JSON.stringify(PXMINE)); } catch (e) {} };
+/* Cotizaciones en vivo: ComparaPIX publica sus precios en api.comparapix.ar/quotes (sin clave). Cada celular los consulta solo. */
+const PXPROXY = "https://isepzakjvnwqsbkzngly.supabase.co/functions/v1/viajecinho-pix"; /* junta ComparaPIX + Dolarito (trae Peanut, Wallbit y Takenos en pesos) */
+const PXAPI = "https://api.comparapix.ar/quotes", PXLK = "viajecinho-pixlive"; /* ComparaPIX directo: plan B */
+let LIVE = null, PXST = { s: "idle", msg: "", at: 0 };
+try { LIVE = JSON.parse(localStorage.getItem(PXLK) || "null"); if (!(LIVE && LIVE.rates)) LIVE = null; } catch (e) { LIVE = null; }
+/* por billetera gana el dato más nuevo entre: lo guardado en la app, lo que cargó el grupo y lo consultado en vivo */
+function pixData() {
+  const rates = {}, ts = {}; let card = 0, cardT = -1, at = 0;
+  [PIX0, S.pix, LIVE].forEach(d => {
+    if (!d || !d.rates) return;
+    const dm = d.at ? new Date(d.at).getTime() || 0 : 0;
+    Object.keys(d.rates).forEach(n => {
+      const v = +d.rates[n]; if (!(v > 0)) return;
+      const t = (d.ts && d.ts[n]) || d.at || "", ms = t ? new Date(t).getTime() || 0 : 0;
+      if (!(n in rates) || ms >= (new Date(ts[n]).getTime() || 0)) { rates[n] = v; ts[n] = t; }
+    });
+    if (+d.card > 0 && dm >= cardT) { card = +d.card; cardT = dm; }
+  });
+  Object.keys(ts).forEach(n => { const ms = new Date(ts[n]).getTime() || 0; if (ms > at) at = ms; });
+  return { at: at ? new Date(at).toISOString() : "", card, rates, ts };
+}
+const pxName = k => {
+  let nm = String(k).trim();
+  if (/^[a-z0-9._-]+$/.test(nm)) nm = nm.split(/[-_]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return pxCanon(nm);
+};
+/* respuesta de la función del grupo: { at, rates:{slug:pesos}, ts:{slug:iso}, card } */
+function pxFromProxy(j) {
+  const rates = {}, ts = {};
+  const src = (j && typeof j.rates === "object" && j.rates) || {};
+  Object.keys(src).forEach(k => {
+    const v = +src[k];
+    if (!(v >= 20 && v <= 5000)) return;
+    const nm = pxName(k);
+    rates[nm] = Math.round(v * 100) / 100;
+    ts[nm] = (j.ts && j.ts[k]) || j.at || new Date().toISOString();
+  });
+  return { rates, ts, card: +j.card > 0 ? +j.card : 0 };
+}
+/* respuesta directa de api.comparapix.ar/quotes (no trae en pesos a Peanut, Wallbit ni Takenos) */
+function pxFromApi(j) {
+  let ent = [];
+  const byName = a => a.map(x => [x && (x.name || x.app || x.slug || x.id), x]);
+  if (Array.isArray(j)) ent = byName(j);
+  else if (j && typeof j === "object") {
+    const o = j.data && typeof j.data === "object" ? j.data : j.apps && typeof j.apps === "object" ? j.apps : j;
+    ent = Array.isArray(o) ? byName(o) : Object.entries(o);
+  }
+  const out = {}; let card = 0;
+  ent.forEach(([k, v]) => {
+    if (!k || !v || typeof v !== "object") return;
+    const q = (Array.isArray(v.quotes) ? v.quotes : []).find(x => x && String(x.symbol || "").replace(/[^a-z]/gi, "").toUpperCase() === "BRLARS");
+    if (!q) return;
+    const x = [q.buy, q.ask, q.price, q.value].map(a => (typeof a === "string" ? pxNum(a) : +a)).find(a => a >= 20 && a <= 5000);
+    if (!x) return;
+    if (String(k) === "real-tarjeta") { card = Math.round(x * 100) / 100; return; }
+    if (v.isPix === false) return;
+    out[pxName(v.name || v.displayName || v.title || k)] = Math.round(x * 100) / 100;
+  });
+  return { rates: out, ts: {}, card };
+}
+async function pxGet(url, ms) {
+  let to = 0;
+  try {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    to = setTimeout(() => { if (ctl) ctl.abort(); }, ms);
+    const r = await fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) throw new Error("respondió " + r.status);
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+const pxWhy = e => {
+  const m = String((e && e.message) || e);
+  return (e && e.name === "AbortError") ? "tardó demasiado" : /Failed to fetch|Load failed|NetworkError|fetch/i.test(m) ? "no se pudo conectar" : m;
+};
+async function pxFetch() {
+  if (PXST.s === "loading") return;
+  PXST = { s: "loading", msg: "", at: Date.now() };
+  let got = null, why = "";
+  if (navigator.onLine === false) why = "sin internet";
+  else {
+    try { const p = pxFromProxy(await pxGet(PXPROXY, 12000)); if (Object.keys(p.rates).length >= 5) got = p; else why = "formato inesperado (" + Object.keys(p.rates).length + " billeteras)"; } catch (e) { why = pxWhy(e); }
+    if (!got) {
+      try { const p = pxFromApi(await pxGet(PXAPI, 9000)); if (Object.keys(p.rates).length >= 5) got = p; } catch (e) { /* queda el motivo de la función */ }
+    }
+  }
+  if (got) {
+    const now = new Date().toISOString();
+    LIVE = { at: now, rates: got.rates, ts: got.ts, card: got.card };
+    try { localStorage.setItem(PXLK, JSON.stringify(LIVE)); } catch (e) {}
+    PXST = { s: "ok", msg: "", at: Date.now(), n: Object.keys(got.rates).length };
+  } else PXST = { s: "err", at: Date.now(), msg: why || "no se pudo conectar" };
+  if (tab === "pix") {
+    const a = document.activeElement;
+    if (a && a.id === "pxa") { const l = $("#pxlist"); if (l) l.innerHTML = pxList(); } else render();
+  }
+}
+function pxAuto(force) {
+  if (PXST.s === "loading") return;
+  const gap = PXST.s === "ok" ? 180000 : PXST.s === "err" ? 60000 : 0;
+  if (force || !PXST.at || Date.now() - PXST.at > gap) pxFetch();
+}
+const pxKnown = () => Object.keys(Object.assign({}, PIX0.rates, S.pix && S.pix.rates, LIVE && LIVE.rates));
+const pxCanon = n => { const k = norm(n); if (PXALIAS[k]) return PXALIAS[k]; return pxKnown().find(x => norm(x) === k) || String(n).trim(); };
+const pxTs = n => { const d = pixData(); return (d.ts && d.ts[n]) || d.at || ""; };
+const pxStale = n => { const t = pxTs(n); return !!t && Date.now() - new Date(t).getTime() > 3 * 3600e3; };
+const ar2 = v => "$ " + (+v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ago = iso => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!(m >= 0)) return "";
+  if (m < 2) return "hace instantes"; if (m < 60) return "hace " + m + " min";
+  const h = Math.round(m / 60); if (h < 24) return "hace " + h + " h";
+  const d = Math.round(h / 24); return "hace " + d + (d === 1 ? " día" : " días");
+};
+const pxRows = () => Object.entries(pixData().rates).map(([n, v]) => ({ n, v: +v })).filter(r => r.v > 0).sort((a, b) => a.v - b.v);
+const pxShown = () => { const all = pxRows(), mine = all.filter(r => PXMINE.indexOf(r.n) >= 0); return PXONLY && mine.length ? mine : all; };
+/* la "más barata" no incluye las que piden una condición especial, salvo que las marques como tuyas */
+const pxOk = r => !pxNote(r.n) || PXMINE.indexOf(r.n) >= 0;
+const pxBest = rows => rows.find(r => pxOk(r) && !pxStale(r.n)) || rows.find(pxOk) || rows[0];
+function pxList() {
+  const rows = pxShown();
+  if (!rows.length) return '<div class="empty">Sin datos todavía.</div>';
+  const best = pxBest(rows), amt = PXA > 0 ? PXA : 100;
+  return rows.map(r => {
+    const star = PXMINE.indexOf(r.n) >= 0, isBest = r === best, pct = (r.v / best.v - 1) * 100, dif = (r.v - best.v) * amt, sg = r.v >= best.v ? "+" : "−";
+    const sub = ar2(r.v) + " por R$ 1" + (isBest ? "" : " · " + sg + Math.abs(pct).toFixed(1).replace(".", ",") + "%") + (pxStale(r.n) ? " · " + ago(pxTs(r.n)) : "");
+    return '<div class="pxrow' + (isBest ? " best" : "") + '"><button type="button" class="star" data-act="pxstar" data-n="' + esc(r.n) + '" aria-pressed="' + star + '" aria-label="Tengo ' + esc(r.n) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg></button>' +
+      '<button type="button" class="nm" data-act="pxedit" data-n="' + esc(r.n) + '"><span><b>' + esc(r.n) + "</b>" + (isBest ? ' <span class="tag" style="background:var(--sun);color:var(--sun-ink);margin:0 0 0 4px">Más barata</span>' : "") + '</span><span class="small muted">' + sub + "</span>" + (pxNote(r.n) ? '<span class="small" style="color:var(--bad)">' + esc(pxNote(r.n)) + "</span>" : "") + "</button>" +
+      '<div class="pr num"><b>' + money(r.v * amt, "ARS") + "</b>" + (isBest ? '<span class="small muted">mejor precio</span>' : '<span class="small muted">' + sg + money(Math.abs(dif), "ARS") + "</span>") + "</div></div>";
+  }).join("");
+}
+function vPix() {
+  const d = pixData(), rows = pxShown(), best = pxBest(rows), mine = pxRows().filter(r => PXMINE.indexOf(r.n) >= 0).length;
+  const old = best && pxStale(best.n);
+  let h = '<section class="card"><h2>Pix: dónde conviene pagar</h2>';
+  if (best) {
+    h += '<div class="pxbest"><div><span class="small">' + (PXONLY && mine ? "La más barata de tus billeteras" : "La más barata ahora") + '</span><div class="pxn">' + esc(best.n) + '</div></div><div class="pxv">' + ar2(best.v) + '<span class="small">por R$ 1</span></div></div>';
+    if (+d.card > best.v) h += '<p class="small" style="margin:10px 0 0">Con tarjeta el real sale ' + ar2(d.card) + ': pagando con ' + esc(best.n) + ' ahorrás un ' + ((1 - best.v / d.card) * 100).toFixed(0) + '%.</p>';
+  }
+  const fmtT = iso => new Date(iso).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+  if (PXST.s === "loading") h += '<p class="small muted" style="margin:8px 0 0">Buscando cotizaciones en ComparaPIX…</p>';
+  else if (PXST.s === "ok" && LIVE) h += '<p class="small muted" style="margin:8px 0 0"><b style="color:var(--good)">En vivo</b> desde ComparaPIX y Dolarito · actualizado ' + ago(LIVE.at) + ' (' + fmtT(LIVE.at) + '). Se actualiza solo al abrir la app.</p>';
+  else {
+    h += '<p class="small muted" style="margin:8px 0 0">Datos guardados de ComparaPIX y Dolarito' + (d.at ? " · lo más reciente es de " + ago(d.at) + " (" + fmtT(d.at) + ")" : "") + "</p>";
+    if (PXST.s === "err") h += '<p class="small" style="margin:4px 0 0;color:var(--bad)">No pude consultar las cotizaciones (' + esc(PXST.msg) + "). Probá de nuevo en un rato.</p>";
+  }
+  if (old) h += '<div class="banner" style="margin-top:10px"><div><b>El dato de ' + esc(best.n) + ' es de ' + ago(pxTs(best.n)).replace("hace ", "hace ") + '.</b> Actualizalo antes de pagar.</div></div>';
+  h += '<div class="row" style="margin-top:12px"><button class="btn sm primary" type="button" data-act="pxnow">Actualizar ahora</button>' + (best ? '<button class="btn sm" type="button" data-act="pxuse" data-v="' + best.v + '">Usar ' + ar2(best.v) + " como cotización del real</button>" : "") + '<button class="btn sm" type="button" data-act="pxupdate">Pegar datos a mano</button></div></section>';
+  h += '<section class="card"><h2>Cuánto cuesta</h2><label class="f" for="pxa" style="margin-top:0">Quiero pagar (en reales)</label><input type="number" id="pxa" inputmode="decimal" min="0" step="any" value="' + esc(PXA || "") + '">' +
+    '<div class="row" style="margin:12px 0 4px"><button type="button" class="chip" data-act="pxonly" aria-pressed="' + PXONLY + '">Solo mis billeteras</button><span class="small muted">' + (mine ? "Tocá la estrella para marcar cuáles tenés." : "Marcá con la estrella las billeteras que tenés.") + '</span></div><div id="pxlist">' + pxList() + "</div>" + (rows.some(r => pxStale(r.n)) ? '<p class="small muted" style="margin:8px 0 0">Las que dicen «hace…» no vinieron en la última consulta. Se actualizan solas cuando vuelvan a aparecer, o pegando datos a mano.</p>' : "") +
+    '<p class="small muted" style="margin:10px 0 0">Es una referencia para comparar. Cada billetera puede cobrar comisiones o tener límites, así que confirmá el valor final en su app antes de pagar. Tocá una billetera para corregir su cotización.</p></section>';
+  return h;
+}
+function pxEdit(n) {
+  const d = pixData();
+  openDlg('<h2>' + esc(n) + '</h2><p class="small muted" style="margin:0">Cuántos pesos cuesta R$ 1 con esta billetera hoy.</p><form id="f"><label class="f" for="pxv">Pesos por R$ 1</label><input type="number" id="pxv" inputmode="decimal" step="any" min="0" value="' + esc(d.rates[n] || "") + '"><div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div></form>', d2 => {
+    $("#f", d2).addEventListener("submit", ev => {
+      ev.preventDefault();
+      const x = parseFloat($("#pxv", d2).value);
+      if (!(x > 0)) return toast("Cargá un valor mayor a cero");
+      const cur = pixData(), now = new Date().toISOString();
+      setPix({ at: cur.at, card: cur.card || 0, rates: Object.assign({}, cur.rates, { [n]: x }), ts: Object.assign({}, cur.ts || {}, { [n]: now }) });
+      closeDlg(); toast("Cotización corregida");
+    });
+    $("#pxv", d2).focus();
+  });
+}
+const pxNum = t => parseFloat(t.indexOf(",") >= 0 ? t.replace(/\./g, "").replace(",", ".") : t);
+function pxParse(txt) {
+  const t = String(txt || "").replace(/ /g, " ")
+    .replace(/hace\s+(?:un\s+|unos\s+)?(?:\d+\s*)?(?:segundos?|minutos?|min|horas?|h|d[ií]as?)\b/gi, " | ")
+    .replace(/pr[oó]xima actualizaci[oó]n[^\n]*/gi, "\n")
+    .replace(/requiere cuenta[^\n$]*?(?:vinculada|vinculado)/gi, " | ");
+  const out = {};
+  const num = "(\\d{1,3}(?:\\.\\d{3})*,\\d{1,2}|\\d{2,4}\\.\\d{1,2})";
+  const re = new RegExp("([A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9.'’&+ ]{1,24}?)\\s*[:|·\\-–—]?\\s*\\$?\\s*" + num, "g");
+  let m;
+  while ((m = re.exec(t))) {
+    const name = pxCanon(m[1].trim().replace(/^\d+\s*/, "")), v = pxNum(m[2]);
+    if (name.length < 2 || /tarjeta|hace|minut|actualiz|d[oó]lar|total|precio|cotiz|pr[oó]xima|real\b|fecha|hora|pagar|cobrar|live/i.test(name)) continue;
+    if (!(v >= 20 && v <= 5000) || name in out) continue;
+    out[name] = v;
+  }
+  const c = /tarjeta[^0-9\n]{0,30}\$?\s*(\d{1,3}(?:\.\d{3})*,\d{1,2}|\d{2,4}\.\d{1,2})/i.exec(t);
+  return { rates: out, card: c ? pxNum(c[1]) : 0 };
+}
+function pxMerge(parsed) {
+  const cur = pixData(), now = new Date().toISOString(), rates = Object.assign({}, cur.rates), ts = Object.assign({}, cur.ts || {});
+  Object.keys(rates).forEach(n => { if (!ts[n]) ts[n] = cur.at; });
+  Object.keys(parsed.rates).forEach(n => { rates[n] = parsed.rates[n]; ts[n] = now; });
+  return { at: now, card: parsed.card || cur.card || 0, rates, ts };
+}
+function pxUpdate() {
+  openDlg('<h2>Actualizar cotizaciones</h2><ol class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.55"><li>Abrí ComparaPIX o Dolarito (podés usar las dos). Las cotizaciones se consultan solas; pegar sirve si esa consulta falla.</li><li>Seleccioná todo el texto y copialo (en el iPhone: mantené apretado, "Seleccionar todo", "Copiar").</li><li>Volvé acá, pegalo abajo y tocá Cargar.</li></ol><div class="row" style="margin:10px 0 0"><a class="btn sm" href="https://comparapix.ar/" target="_blank" rel="noopener">Abrir ComparaPIX</a><a class="btn sm" href="https://www.dolarito.ar/cotizacion/pagos-pix" target="_blank" rel="noopener">Abrir Dolarito</a></div>' +
+    '<form id="f"><label class="f" for="pxt">Texto copiado</label><textarea id="pxt" placeholder="Pegalo acá"></textarea><p class="small muted" style="margin:6px 0 0">Se actualizan las billeteras que aparezcan en el texto y las demás se quedan como estaban. Los valores se comparten con quienes estén en el grupo.</p><div class="acts"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn primary" type="submit">Cargar</button></div></form>', d2 => {
+    $("#f", d2).addEventListener("submit", ev => {
+      ev.preventDefault();
+      const r = pxParse($("#pxt", d2).value), n = Object.keys(r.rates).length;
+      if (n < 3) return toast("No encontré cotizaciones en ese texto. Probá copiar toda la página");
+      setPix(pxMerge(r)); closeDlg(); toast("Actualicé " + n + " billeteras");
+    });
+  });
+}
+function applyBRL(v) {
+  if (isEx()) return needSetup();
+  v = Math.round(v * 100) / 100;
+  if (!(v > 0)) return;
+  freezeFx();
+  setMeta(Object.assign({}, S.meta, { rates: Object.assign({}, S.meta.rates, { BRL: v }), ratesSet: true }));
+  toast("Cotización del real: " + ar2(v) + ". Los gastos anteriores no cambian");
+}
+
 /* ---------- render ---------- */
 const TABS = [
   ["gastos", "Gastos", '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'],
   ["plan", "Plan", '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'],
   ["juego", "Juego", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="15" cy="15" r="1"/>'],
+  ["pix", "Pix", '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.5h-3.2a1.6 1.6 0 000 3.2h1.4a1.6 1.6 0 010 3.2H9.5M12 7.2v1.8M12 16v1.8"/>'],
   ["frases", "Frases", '<path d="M4 5h16v11H9l-5 4z"/>']
 ];
 const dayLabel = iso => { try { return dateOf(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(".", ""); } catch (e) { return iso; } };
@@ -875,8 +1127,9 @@ function render() {
   const m = D().meta;
   $("#tripLine").textContent = (m.dest || "Tu viaje a Brasil") + (m.start ? " · " + dayLabel(m.start) + (m.end ? " al " + dayLabel(m.end) : "") : "");
   $("#tabs").innerHTML = TABS.map(t => '<button type="button" data-act="tab" data-t="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + "</svg>" + t[1] + "</button>").join("");
+  if (tab === "pix") pxAuto();
   const banner = isEx() && !loading ? '<div class="banner"><div><b>Esto es un ejemplo.</b> Armá tu viaje para cargar tus propios gastos y planes.</div><button class="btn" type="button" data-act="settings">Armar mi viaje</button></div>' : "";
-  $("#panel").innerHTML = banner + { gastos: vGastos, plan: vPlan, juego: vJuego, frases: vFrases }[tab]();
+  $("#panel").innerHTML = banner + { gastos: vGastos, plan: vPlan, juego: vJuego, pix: vPix, frases: vFrases }[tab]();
   const fab = $("#fab");
   fab.hidden = !(tab === "gastos" || tab === "plan");
   fab.dataset.act = tab === "gastos" ? "addexp" : "additem"; fab.dataset.date = "";
@@ -931,6 +1184,13 @@ const ACT = {
   nojoin: () => { try { localStorage.setItem("viajecinho-nojoin", "1"); } catch (e) {} closeDlg(); },
   reload: () => location.reload(),
   music: () => toggleMusic(),
+  dropsong: () => dropSong(),
+  pxupdate: () => pxUpdate(),
+  pxnow: () => { if (PXST.s === "loading") return; pxFetch().then(() => toast(PXST.s === "ok" ? "Cotizaciones actualizadas" : "No pude conectar con las cotizaciones (" + PXST.msg + ")")); },
+  pxedit: b => pxEdit(b.dataset.n),
+  pxstar: b => { const n = b.dataset.n, i = PXMINE.indexOf(n); if (i >= 0) PXMINE.splice(i, 1); else PXMINE.push(n); savePxMine(); render(); },
+  pxonly: () => { PXONLY = !PXONLY; render(); },
+  pxuse: b => applyBRL(+b.dataset.v),
   synccopy: () => copyText(syncLink(), "Enlace copiado"),
   syncoff: () => { try { localStorage.removeItem(LSY); localStorage.removeItem(LSC); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} location.reload(); },
   copybk: () => copyText(JSON.stringify(S), "Respaldo copiado"),
@@ -946,7 +1206,8 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-act]
 document.addEventListener("change", e => { const t = e.target; if (t.dataset && t.dataset.chg === "gplayer") G.player = t.value; });
 document.addEventListener("input", e => {
   const t = e.target;
-  if (t.id === "mvol") { MUS.vol = Math.max(0, Math.min(1, (+t.value || 0) / 100)); setMusVol(false); saveMus(); }
+  if (t.id === "pxa") { PXA = parseFloat(t.value) || 0; const l = $("#pxlist"); if (l) l.innerHTML = pxList(); }
+  else if (t.id === "mvol") { MUS.vol = Math.max(0, Math.min(1, (+t.value || 0) / 100)); setMusVol(false); saveMus(); }
   else if (t.id === "pq") { PQ = t.value; $("#plist").innerHTML = phraseList(); }
   else if (t.dataset && t.dataset.mid) { const x = SETUP.mem.find(y => y.id === t.dataset.mid); if (x) x.name = t.value; }
 });
@@ -1003,9 +1264,9 @@ function kick() {
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (hiddenAt && Date.now() - hiddenAt > 4000) { hiddenAt = 0; kick(); }
+  else { if (hiddenAt && Date.now() - hiddenAt > 4000) { hiddenAt = 0; kick(); } pxAuto(); }
 });
-window.addEventListener("online", () => { kick(); });
+window.addEventListener("online", () => { kick(); pxAuto(true); });
 window.addEventListener("pageshow", e => { if (e.persisted) kick(); });
 async function migrateLocal(h, local) {
   if (!local.meta || !local.meta.ready) return;
@@ -1048,7 +1309,7 @@ function syncSection() {
 /* ---------- música de fondo ---------- */
 /* Una bossa nova hecha con Web Audio (sin archivos ni derechos). Si hay un musica.mp3 junto a index.html, suena ese en loop. */
 const LSM = "viajecinho-music";
-const MUS = { on: false, live: false, vol: 0.5, ctx: null, bus: null, master: null, timer: null, step: 0, nextT: 0, noise: null, file: false, el: null, ducked: false };
+const MUS = { on: false, live: false, vol: 0.5, ctx: null, bus: null, master: null, timer: null, step: 0, nextT: 0, noise: null, file: false, el: null, ducked: false, blob: null, name: "", url: "", elSrc: "" };
 try { const m = JSON.parse(localStorage.getItem(LSM) || "null"); if (m) { MUS.on = !!m.on; if (m.vol >= 0 && m.vol <= 1) MUS.vol = +m.vol; } } catch (e) {}
 const saveMus = () => { try { localStorage.setItem(LSM, JSON.stringify({ on: MUS.on, vol: MUS.vol })); } catch (e) {} };
 const BPM = 104, STEP = 60 / BPM / 2;
@@ -1117,22 +1378,72 @@ function musicRun() {
   MUS.nextT = MUS.ctx.currentTime + 0.08; MUS.step = 0;
   clearInterval(MUS.timer); MUS.timer = setInterval(musicTick, 60); musicTick();
 }
-function musicStart() {
+/* Canción elegida en este celular: se guarda en IndexedDB (no hace falta subir nada a GitHub) */
+function songIdb(mode, fn) {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open("viajecinho-media", 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore("files");
+    rq.onerror = () => rej(rq.error);
+    rq.onsuccess = () => {
+      const d = rq.result, tx = d.transaction("files", mode), r = fn(tx.objectStore("files"));
+      tx.oncomplete = () => { d.close(); res(r && r.result); };
+      tx.onerror = tx.onabort = () => { d.close(); rej(tx.error); };
+    };
+  });
+}
+function songReset() {
+  if (MUS.el) { try { MUS.el.pause(); } catch (e) {} MUS.el = null; }
+  if (MUS.url) { try { URL.revokeObjectURL(MUS.url); } catch (e) {} MUS.url = ""; }
+  MUS.elSrc = "";
+}
+function playEl(quiet) {
+  const p = MUS.el.play();
+  if (p && p.catch) p.catch(err => {
+    if (err && err.name === "NotAllowedError") {
+      MUS.live = false; if (!quiet) toast("Tocá la nota musical para reproducir");
+    } else if (MUS.elSrc === "file") { MUS.file = false; songReset(); musicRun(); }
+    else { toast("No se pudo reproducir esa canción"); MUS.live = false; }
+  });
+}
+function musicStart(quiet) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) { toast("Este navegador no reproduce música"); return false; }
   try {
     if (!MUS.ctx) musicBuild(new AC());
     MUS.ctx.resume();
-    if (MUS.file) {
-      if (!MUS.el) {
-        MUS.el = new Audio("musica.mp3"); MUS.el.loop = true; MUS.el.preload = "auto";
+    const kind = MUS.blob ? "blob" : (MUS.file ? "file" : "");
+    if (kind) {
+      if (!MUS.el || MUS.elSrc !== kind) {
+        songReset();
+        MUS.url = kind === "blob" ? URL.createObjectURL(MUS.blob) : "";
+        MUS.el = new Audio(kind === "blob" ? MUS.url : "musica.mp3"); MUS.el.loop = true; MUS.el.preload = "auto"; MUS.elSrc = kind;
         try { MUS.ctx.createMediaElementSource(MUS.el).connect(MUS.bus); } catch (e) {}
       }
-      MUS.el.play().catch(() => { MUS.file = false; musicRun(); });
-    } else musicRun();
-    MUS.live = true;
+      MUS.live = true; playEl(quiet);
+    } else { MUS.live = true; musicRun(); }
     return true;
   } catch (e) { toast("No se pudo reproducir la música"); return false; }
+}
+async function pickSong(f) {
+  if (!f) return;
+  if (!/^audio\//.test(f.type || "") && !/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.name || "")) return toast("Elegí un archivo de audio (mp3, m4a, wav)");
+  if (f.size > 80 * 1024 * 1024) return toast("Ese archivo es muy pesado (máximo 80 MB)");
+  try {
+    toast("Guardando la canción…");
+    const blob = new Blob([await f.arrayBuffer()], { type: f.type || "audio/mpeg" });
+    await songIdb("readwrite", st => st.put(blob, "song"));
+    musicStop(); songReset();
+    MUS.blob = blob; MUS.name = f.name || "mi canción";
+    try { localStorage.setItem("viajecinho-song", MUS.name); } catch (e) {}
+    toast("Listo. Prendé la música para escucharla");
+    repaintMusic(); paintMus();
+  } catch (e) { toast("No se pudo guardar la canción en este celular"); }
+}
+async function dropSong() {
+  try { await songIdb("readwrite", st => st.delete("song")); } catch (e) {}
+  musicStop(); songReset(); MUS.blob = null; MUS.name = "";
+  try { localStorage.removeItem("viajecinho-song"); } catch (e) {}
+  MUS.on = false; saveMus(); paintMus(); toast("Volvió la bossa nova de la app"); repaintMusic();
 }
 function musicStop() {
   clearInterval(MUS.timer); MUS.timer = null;
@@ -1163,13 +1474,20 @@ function autoMus(e) {
 }
 document.addEventListener("visibilitychange", () => {
   if (!MUS.on || !MUS.ctx) return;
-  if (document.hidden) musicStop(); else musicStart();
+  if (document.hidden) musicStop(); else musicStart(true);
 });
-function musicSection() {
+function musicSection() { return '<div id="msec">' + musicInner() + "</div>"; }
+function repaintMusic() { const m = $("#msec"); if (m) m.innerHTML = musicInner(); }
+function musicInner() {
+  const own = MUS.blob ? "Suena tu canción: " + esc(MUS.name || "guardada en este celular") + "." : (MUS.file ? "Suena tu archivo musica.mp3 en loop." : "Suena una bossa nova de la app.");
   return '<div class="eyebrow" style="margin:18px 0 6px">Música de fondo</div><div class="row"><button class="btn sm" id="mbtn" type="button" data-act="music">' + (MUS.on ? "Apagar música" : "Prender música") + '</button><input type="range" id="mvol" min="0" max="100" value="' + Math.round(MUS.vol * 100) + '" aria-label="Volumen" style="flex:1;min-width:120px"></div>' +
-    '<p class="small muted" style="margin:6px 0 0">' + (MUS.file ? "Suena tu archivo musica.mp3 en loop." : "Suena una bossa nova de la app. Para usar tu propia canción, subí un archivo llamado musica.mp3 a GitHub, junto a index.html.") + ' Con el iPhone en modo silencio puede no sonar.</p>';
+    '<div class="row" style="margin-top:8px"><label class="btn sm" for="msong">' + (MUS.blob ? "Cambiar canción" : "Elegir canción de mi celular") + '</label><input type="file" id="msong" accept="audio/*,.mp3,.m4a" style="display:none">' + (MUS.blob ? '<button class="btn sm" type="button" data-act="dropsong">Quitar</button>' : "") + '</div>' +
+    '<p class="small muted" style="margin:6px 0 0">' + own + " La canción se guarda solo en este celular: cada uno elige la suya. Con el iPhone en modo silencio puede no sonar.</p>";
 }
+document.addEventListener("change", e => { if (e.target && e.target.id === "msong") pickSong(e.target.files && e.target.files[0]); });
 if (MUS.on) document.addEventListener("click", autoMus, true);
+try { MUS.name = localStorage.getItem("viajecinho-song") || ""; } catch (e) {}
+try { if (window.indexedDB) songIdb("readonly", st => st.get("song")).then(b => { if (b) { MUS.blob = b; if (!MUS.name) MUS.name = "guardada en este celular"; } else MUS.name = ""; }).catch(() => {}); } catch (e) {}
 setTimeout(() => {
   try { fetch("musica.mp3", { method: "HEAD", cache: "no-cache" }).then(r => { MUS.file = r.ok && !/text\/html/i.test(r.headers.get("content-type") || ""); }).catch(() => {}); } catch (e) {}
 }, 2500);
@@ -1203,6 +1521,7 @@ if (bootCode) {
 }
 render();
 paintMus();
+pxAuto();
 if (bootCode) bootConnect(bootCode, warm, 0);
 else if (FIREBASE_CONFIG && navigator.standalone) {
   /* La app del ícono de inicio guarda sus datos aparte de Safari: pide el grupo una sola vez */
