@@ -29,18 +29,18 @@ img{max-width:100%}
 /* Layout: columna única tipo app, cabecera con la onda del calçadão, navegación fija abajo. */
 :root{
   --bg:#F3F6EE; --surface:#FFFFFF; --surface2:#E5EDDB; --ink:#0D2418; --muted:#566A5B; --line:#D2DCC8;
-  --accent:#007A33; --accent-ink:#FFFFFF; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#002776;
+  --accent:#007A33; --accent-ink:#FFFFFF; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#002776; --wxs:#E08A00; --wxr:#1F5FBF;
   --good:#17803A; --bad:#B83A2E; --shadow:0 1px 2px rgba(13,36,24,.08),0 6px 18px rgba(13,36,24,.06);
   --f-display:"Londrina Solid","Trebuchet MS",system-ui,sans-serif;
   --f-body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#07150D; --surface:#0E2417; --surface2:#153222; --ink:#ECF5E6; --muted:#9DB5A2; --line:#24432F;
-  --accent:#3FD16E; --accent-ink:#04200E; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#9DBBFF; --good:#4CD27F; --bad:#F28B7D;
+  --accent:#3FD16E; --accent-ink:#04200E; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#9DBBFF; --wxs:#FFD84A; --wxr:#8DB4FF; --good:#4CD27F; --bad:#F28B7D;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#07150D; --surface:#0E2417; --surface2:#153222; --ink:#ECF5E6; --muted:#9DB5A2; --line:#24432F;
-  --accent:#3FD16E; --accent-ink:#04200E; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#9DBBFF; --good:#4CD27F; --bad:#F28B7D;
+  --accent:#3FD16E; --accent-ink:#04200E; --sun:#FFDF00; --sun-ink:#1B2A00; --blue:#9DBBFF; --wxs:#FFD84A; --wxr:#8DB4FF; --good:#4CD27F; --bad:#F28B7D;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3); color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--f-body);
@@ -124,6 +124,22 @@ main{padding-top:16px;display:flex;flex-direction:column;gap:16px}
 .empty{text-align:center;padding:18px 8px;color:var(--muted)}
 a.btn{text-decoration:none;display:inline-flex;align-items:center}
 /* pix */
+.wx{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wxd{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);min-width:0;font:inherit}
+.wxd.trip{background:var(--surface2)}
+.wxd[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wxd .wd{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.wxd .wn{font-family:var(--f-display);font-size:19px;line-height:1.1}
+.wxd .wt{font-size:14px}
+.wxd .wm{font-size:12px;color:var(--muted)}
+.wxd .wp{font-size:11px;color:var(--wxr);font-weight:600;min-height:13px}
+.wi{width:26px;height:26px;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin:3px 0;flex:none}
+.wi .s{stroke:var(--wxs)}.wi .c{stroke:var(--muted)}.wi .r{stroke:var(--wxr)}
+.wxdet{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--surface2)}
+.dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.wxc{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.wxc .wi{width:20px;height:20px;margin:0}
+.wxc .wp{color:var(--wxr);font-weight:600;font-size:12px}
 .pxbest{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:14px 16px}
 .pxbest .pxn{font-family:var(--f-display);font-weight:900;font-size:32px;line-height:1.05;overflow-wrap:anywhere}
 .pxbest .pxv{font-family:var(--f-display);font-weight:900;font-size:32px;line-height:1;text-align:right;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
@@ -643,10 +659,11 @@ function vPlan() {
     else cnt = "<span class=\"muted\">El viaje ya terminó. ¡Que lo disfruten los recuerdos!</span>";
   }
   let h = '<section class="card"><div class="eyebrow">' + esc(m.dest || "Destino sin cargar") + '</div><div class="count" style="margin-top:6px">' + cnt + "</div></section>";
+  h += vWx();
   sorted.forEach(dt => {
     const its = d.items.filter(i => i.date === dt).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
-    h += '<section class="card"><div class="day' + (dt === today ? " today" : "") + '"><div class="row between"><h3>' + esc(fmtDate(dt)) + (dt === today ? ' <span class="tag" style="background:var(--sun);color:var(--sun-ink)">Hoy</span>' : "") +
-      '</h3><button class="btn sm ghost" type="button" data-act="additem" data-date="' + dt + '">+ Agregar</button></div>';
+    h += '<section class="card"><div class="day' + (dt === today ? " today" : "") + '"><div class="row between"><div class="dh"><h3>' + esc(fmtDate(dt)) + (dt === today ? ' <span class="tag" style="background:var(--sun);color:var(--sun-ink)">Hoy</span>' : "") +
+      '</h3>' + wxChip(dt) + '</div><button class="btn sm ghost" type="button" data-act="additem" data-date="' + dt + '">+ Agregar</button></div>';
     if (!its.length) h += '<div class="small muted" style="padding:8px 0">Día libre. Agregá un plan.</div>';
     its.forEach(i => { h += itemRow(i); });
     h += "</div></section>";
@@ -1114,6 +1131,107 @@ function applyBRL(v) {
   toast("Cotización del real: " + ar2(v) + ". Los gastos anteriores no cambian");
 }
 
+/* ---------- clima (Open-Meteo: gratis, sin clave) ---------- */
+const WXK = "viajecinho-wx", WXGK = "viajecinho-wxgeo";
+const WXP = [[/r[ií]o de janeiro|^r[ií]o\b/i, -22.9068, -43.1729, "Río de Janeiro"]];
+let WX = null, WXST = { s: "idle", msg: "", at: 0 }, WXSEL = "";
+try { WX = JSON.parse(localStorage.getItem(WXK) || "null"); if (!(WX && WX.daily && Array.isArray(WX.daily.time))) WX = null; } catch (e) { WX = null; }
+const WXI = {
+  sun: '<circle class="s" cx="12" cy="12" r="4"/><path class="s" d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  part: '<circle class="s" cx="8.5" cy="8.5" r="3"/><path class="s" d="M8.5 2.5v1.5M2.5 8.5H4M4.3 4.3l1 1M12.7 4.3l-1 1"/><path class="c" d="M18 20.5H10a4 4 0 01-.4-7.98A5 5 0 0119.3 14a3.3 3.3 0 01-1.3 6.5z"/>',
+  cloud: '<path class="c" d="M17.5 19H8a5 5 0 01-.6-9.96A6 6 0 0118.9 11 4 4 0 0117.5 19z"/>',
+  rain: '<path class="c" d="M17.5 15H8a5 5 0 01-.6-9.96A6 6 0 0118.9 7 4 4 0 0117.5 15z"/><path class="r" d="M8 18l-1 2.5M12.5 18l-1 2.5M17 18l-1 2.5"/>',
+  storm: '<path class="c" d="M17.5 15H8a5 5 0 01-.6-9.96A6 6 0 0118.9 7 4 4 0 0117.5 15z"/><path class="r" d="M12.8 15.5l-2.3 3.2h3.3l-2.3 3.3"/>',
+  fog: '<path class="c" d="M5 8h14M3 12h18M6 16h12M9 20h6"/>'
+};
+const wxKind = c => { c = +c; return c <= 1 ? "sun" : c === 2 ? "part" : c === 3 ? "cloud" : c === 45 || c === 48 ? "fog" : c >= 95 ? "storm" : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? "rain" : "cloud"; };
+const wxSvg = c => '<svg class="wi" viewBox="0 0 24 24" aria-hidden="true">' + WXI[wxKind(c)] + "</svg>";
+const WXT = { 0: "Despejado", 1: "Mayormente despejado", 2: "Parcialmente nublado", 3: "Nublado", 45: "Niebla", 48: "Niebla", 51: "Llovizna ligera", 53: "Llovizna", 55: "Llovizna intensa", 56: "Llovizna helada", 57: "Llovizna helada", 61: "Lluvia ligera", 63: "Lluvia", 65: "Lluvia fuerte", 66: "Lluvia helada", 67: "Lluvia helada", 80: "Chaparrones ligeros", 81: "Chaparrones", 82: "Chaparrones fuertes", 95: "Tormenta", 96: "Tormenta con granizo", 99: "Tormenta con granizo" };
+const wxText = c => WXT[+c] || ((+c >= 71 && +c <= 77) || +c === 85 || +c === 86 ? "Nieve" : "Nublado");
+const isoOf = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+async function wxPlace(dest) {
+  const d = String(dest || "").trim();
+  if (!d) return null;
+  const k = WXP.find(p => p[0].test(d));
+  if (k) return { lat: k[1], lon: k[2], name: k[3] };
+  try { const g = JSON.parse(localStorage.getItem(WXGK) || "null"); if (g && g.q === d && g.lat != null) return g; } catch (e) {}
+  const j = await pxGet("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(d.split(",")[0]) + "&count=1&language=es&format=json", 8000);
+  const r = j && j.results && j.results[0];
+  if (!r) return null;
+  const g = { q: d, lat: r.latitude, lon: r.longitude, name: r.name };
+  try { localStorage.setItem(WXGK, JSON.stringify(g)); } catch (e) {}
+  return g;
+}
+async function wxFetch() {
+  if (WXST.s === "loading") return;
+  WXST = { s: "loading", msg: "", at: Date.now() };
+  try {
+    if (navigator.onLine === false) throw new Error("sin internet");
+    const dest = D().meta.dest, pl = await wxPlace(dest);
+    if (!pl) throw new Error("no encontré el destino «" + dest + "»");
+    const j = await pxGet("https://api.open-meteo.com/v1/forecast?latitude=" + pl.lat + "&longitude=" + pl.lon + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max&timezone=auto&forecast_days=16", 12000);
+    if (!(j && j.daily && Array.isArray(j.daily.time) && j.daily.time.length)) throw new Error("formato inesperado");
+    WX = { at: new Date().toISOString(), q: dest, name: pl.name, daily: j.daily };
+    try { localStorage.setItem(WXK, JSON.stringify(WX)); } catch (e) {}
+    WXST = { s: "ok", msg: "", at: Date.now() };
+  } catch (e) { WXST = { s: "err", at: Date.now(), msg: pxWhy(e) }; }
+  if (tab === "plan") render();
+}
+function wxAuto(force) {
+  if (WXST.s === "loading") return;
+  const fresh = WX && WX.q === D().meta.dest && Date.now() - new Date(WX.at).getTime() < 30 * 60000;
+  if (force || (!fresh && (!WXST.at || WXST.s !== "err" || Date.now() - WXST.at > 120000))) wxFetch();
+}
+function wxDay(dt) {
+  if (!WX) return null;
+  const i = WX.daily.time.indexOf(dt);
+  if (i < 0) return null;
+  const g = k => (WX.daily[k] || [])[i];
+  const c = g("weather_code"), hi = g("temperature_2m_max"), lo = g("temperature_2m_min");
+  if (c == null || hi == null || lo == null) return null;
+  return { dt, c, hi, lo, pop: g("precipitation_probability_max"), mm: g("precipitation_sum"), wind: g("wind_speed_10m_max"), uv: g("uv_index_max") };
+}
+function wxChip(dt) {
+  const x = wxDay(dt);
+  if (!x) return "";
+  return '<span class="wxc" title="' + esc(wxText(x.c)) + '">' + wxSvg(x.c) + "<span>" + Math.round(x.hi) + "°/" + Math.round(x.lo) + "°</span>" + (x.pop >= 40 ? '<span class="wp">' + x.pop + "%</span>" : "") + "</span>";
+}
+function wxWin() {
+  if (!WX) return null;
+  const m = D().meta, today = todayISO();
+  const av = WX.daily.time.map(wxDay).filter(Boolean);
+  if (!av.length) return null;
+  const k = m.start && m.start > today ? av.findIndex(x => x.dt === m.start) : -1;
+  if (k >= 0) return { label: "Días del viaje", days: av.slice(k, k + 7).filter(x => !m.end || x.dt <= m.end) };
+  let note = "";
+  if (m.start && m.start > today) {
+    const to = Math.round((dateOf(m.start) - dateOf(today)) / 864e5);
+    if (to > 15) { const f = dateOf(m.start); f.setDate(f.getDate() - 15); note = "El pronóstico de los días del viaje (desde el " + dayLabel(m.start) + ") aparece unos 15 días antes, o sea desde el " + dayLabel(isoOf(f)) + "."; }
+    else note = "Todavía no hay pronóstico para los primeros días del viaje.";
+  }
+  return { label: "Próximos 7 días", days: av.slice(0, 7), note };
+}
+const wxUv = u => (u >= 11 ? "extremo" : u >= 8 ? "muy alto" : u >= 6 ? "alto" : u >= 3 ? "moderado" : "bajo");
+function vWx() {
+  const m = D().meta, w = wxWin();
+  const upd = '<button class="btn sm ghost" type="button" data-act="wxnow">Actualizar</button>';
+  let h = '<section class="card"><h2 style="margin-bottom:0">Clima' + (WX && WX.name && WX.q === m.dest ? " en " + esc(WX.name) : m.dest ? " en " + esc(m.dest) : "") + "</h2>";
+  if (!w) {
+    if (WXST.s === "err") return h + '<p class="small" style="margin:8px 0 10px;color:var(--bad)">No pude traer el pronóstico (' + esc(WXST.msg) + ").</p>" + upd + "</section>";
+    return h + '<p class="small muted" style="margin:8px 0 0">' + (m.dest ? "Buscando el pronóstico…" : "Cargá el destino en Ajustes para ver el clima.") + "</p></section>";
+  }
+  const sel = w.days.find(x => x.dt === WXSEL) || w.days[0];
+  h += '<p class="small muted" style="margin:2px 0 10px">' + w.label + '</p><div class="wx">' + w.days.map(x => {
+    const dd = dateOf(x.dt), trip = m.start && x.dt >= m.start && x.dt <= (m.end || m.start), on = x === sel;
+    return '<button type="button" class="wxd' + (trip ? " trip" : "") + '" data-act="wxday" data-d="' + x.dt + '" aria-pressed="' + on + '" aria-label="' + esc(fmtDate(x.dt) + ", " + wxText(x.c) + ", máxima " + Math.round(x.hi) + " grados") + '"><span class="wd">' + dd.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "") + '</span><b class="wn">' + dd.getDate() + "</b>" + wxSvg(x.c) + '<b class="wt">' + Math.round(x.hi) + '°</b><span class="wm">' + Math.round(x.lo) + '°</span><span class="wp">' + (x.pop != null ? x.pop + "%" : "") + "</span></button>";
+  }).join("") + "</div>";
+  const mmT = sel.mm > 0 ? " (" + (+sel.mm).toFixed(1).replace(".", ",") + " mm)" : "";
+  h += '<div class="wxdet"><b>' + esc(dateOf(sel.dt).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })) + " · " + esc(wxText(sel.c)) + '</b><div class="small" style="margin-top:2px">Máx ' + Math.round(sel.hi) + "° · Mín " + Math.round(sel.lo) + "° · Lluvia " + (sel.pop != null ? sel.pop + "%" : "—") + mmT + (sel.wind != null ? " · Viento hasta " + Math.round(sel.wind) + " km/h" : "") + (sel.uv != null ? " · UV " + Math.round(sel.uv) + " (" + wxUv(sel.uv) + ")" : "") + "</div></div>";
+  if (w.note) h += '<p class="small muted" style="margin:10px 0 0">' + esc(w.note) + "</p>";
+  if (WXST.s === "err") h += '<p class="small" style="margin:8px 0 0;color:var(--bad)">No pude actualizar el pronóstico (' + esc(WXST.msg) + "). Se muestran datos de " + ago(WX.at) + ".</p>";
+  return h + '<div class="row between" style="margin-top:10px"><span class="small muted">Pronóstico de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · actualizado ' + ago(WX.at) + "</span>" + upd + "</div></section>";
+}
+
 /* ---------- render ---------- */
 const TABS = [
   ["gastos", "Gastos", '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'],
@@ -1128,6 +1246,7 @@ function render() {
   $("#tripLine").textContent = (m.dest || "Tu viaje a Brasil") + (m.start ? " · " + dayLabel(m.start) + (m.end ? " al " + dayLabel(m.end) : "") : "");
   $("#tabs").innerHTML = TABS.map(t => '<button type="button" data-act="tab" data-t="' + t[0] + '"' + (t[0] === tab ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + "</svg>" + t[1] + "</button>").join("");
   if (tab === "pix") pxAuto();
+  if (tab === "plan") wxAuto();
   const banner = isEx() && !loading ? '<div class="banner"><div><b>Esto es un ejemplo.</b> Armá tu viaje para cargar tus propios gastos y planes.</div><button class="btn" type="button" data-act="settings">Armar mi viaje</button></div>' : "";
   $("#panel").innerHTML = banner + { gastos: vGastos, plan: vPlan, juego: vJuego, pix: vPix, frases: vFrases }[tab]();
   const fab = $("#fab");
@@ -1185,6 +1304,8 @@ const ACT = {
   reload: () => location.reload(),
   music: () => toggleMusic(),
   dropsong: () => dropSong(),
+  wxday: b => { WXSEL = b.dataset.d; render(); },
+  wxnow: () => { if (WXST.s === "loading") return; wxFetch().then(() => toast(WXST.s === "ok" ? "Pronóstico actualizado" : "No pude traer el pronóstico (" + WXST.msg + ")")); },
   pxupdate: () => pxUpdate(),
   pxnow: () => { if (PXST.s === "loading") return; pxFetch().then(() => toast(PXST.s === "ok" ? "Cotizaciones actualizadas" : "No pude conectar con las cotizaciones (" + PXST.msg + ")")); },
   pxedit: b => pxEdit(b.dataset.n),
@@ -1264,7 +1385,7 @@ function kick() {
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) hiddenAt = Date.now();
-  else { if (hiddenAt && Date.now() - hiddenAt > 4000) { hiddenAt = 0; kick(); } pxAuto(); }
+  else { if (hiddenAt && Date.now() - hiddenAt > 4000) { hiddenAt = 0; kick(); } pxAuto(); wxAuto(); }
 });
 window.addEventListener("online", () => { kick(); pxAuto(true); });
 window.addEventListener("pageshow", e => { if (e.persisted) kick(); });
@@ -1522,6 +1643,7 @@ if (bootCode) {
 render();
 paintMus();
 pxAuto();
+wxAuto();
 if (bootCode) bootConnect(bootCode, warm, 0);
 else if (FIREBASE_CONFIG && navigator.standalone) {
   /* La app del ícono de inicio guarda sus datos aparte de Safari: pide el grupo una sola vez */
